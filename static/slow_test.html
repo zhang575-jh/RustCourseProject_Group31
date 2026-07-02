@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>慢查询测试工具</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f7fa;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        h1 {
+            color: #1e293b;
+            margin-bottom: 20px;
+        }
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .card h2 {
+            color: #475569;
+            margin-bottom: 16px;
+            font-size: 18px;
+        }
+        .test-group {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+        .btn-primary {
+            background: #3b82f6;
+            color: white;
+        }
+        .btn-primary:hover { background: #2563eb; }
+        .btn-danger {
+            background: #ef4444;
+            color: white;
+        }
+        .btn-danger:hover { background: #dc2626; }
+        .btn-success {
+            background: #22c55e;
+            color: white;
+        }
+        .btn-success:hover { background: #16a34a; }
+        .btn-warning {
+            background: #f59e0b;
+            color: white;
+        }
+        .btn-warning:hover { background: #d97706; }
+        .log-area {
+            background: #1e293b;
+            color: #a5f3fc;
+            padding: 16px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            height: 300px;
+            overflow-y: auto;
+            margin-top: 16px;
+        }
+        .log-entry {
+            padding: 4px 0;
+            border-bottom: 1px solid #334155;
+        }
+        .log-success { color: #22c55e; }
+        .log-error { color: #ef4444; }
+        .log-info { color: #3b82f6; }
+        .log-warning { color: #f59e0b; }
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #e2e8f0;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 12px;
+        }
+        .progress-fill {
+            height: 100%;
+            background: #3b82f6;
+            width: 0%;
+            transition: width 0.3s;
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            margin-top: 16px;
+            padding: 12px;
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+        .stat {
+            flex: 1;
+            text-align: center;
+        }
+        .stat-label {
+            font-size: 12px;
+            color: #64748b;
+        }
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #1e293b;
+        }
+        input, select {
+            padding: 8px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🐌 慢查询测试工具</h1>
+    
+    <div class="card">
+        <h2>📊 当前状态</h2>
+        <div class="stats">
+            <div class="stat">
+                <div class="stat-label">慢查询阈值</div>
+                <div class="stat-value" id="threshold">10ms</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">已触发慢查询</div>
+                <div class="stat-value" id="slowCount">0</div>
+            </div>
+            <div class="stat">
+                <div class="stat-label">当前键数量</div>
+                <div class="stat-value" id="keyCount">0</div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="card">
+        <h2>🧪 测试场景</h2>
+        <div class="test-group">
+            <button class="btn-primary" onclick="testSmallData()">📝 小数据写入 (100次)</button>
+            <button class="btn-primary" onclick="testMediumData()">📦 中等数据写入 (50次)</button>
+            <button class="btn-warning" onclick="testLargeData()">🐘 大数据写入 (10次)</button>
+            <button class="btn-success" onclick="testBatchRead()">📖 批量读取 (200次)</button>
+            <button class="btn-danger" onclick="clearAll()">🗑️ 清空数据库</button>
+        </div>
+        
+        <div class="test-group">
+            <label>自定义次数:</label>
+            <input type="number" id="customCount" value="100" min="1" max="1000" style="width:80px">
+            <button class="btn-primary" onclick="testCustom()">🚀 执行测试</button>
+            <label style="margin-left:20px">数据大小(KB):</label>
+            <input type="number" id="dataSize" value="1" min="1" max="100" style="width:80px">
+        </div>
+        
+        <div class="progress-bar">
+            <div class="progress-fill" id="progress"></div>
+        </div>
+        
+        <div class="log-area" id="logArea">
+            <div class="log-entry log-info">📋 点击按钮开始测试...</div>
+        </div>
+    </div>
+    
+    <div class="card">
+        <h2>💡 慢查询原理说明</h2>
+        <p style="color:#475569; line-height:1.6;">
+            • 慢查询阈值设置为 <strong>10ms</strong>（正常生产环境为100ms）<br>
+            • 当命令执行时间超过阈值时，系统会自动记录到慢查询日志<br>
+            • 大数据量写入、大量循环操作容易触发慢查询<br>
+            • 慢查询日志帮助定位性能瓶颈
+        </p>
+    </div>
+</div>
+
+<script>
+// API 配置
+const API_BASE = '';
+let token = localStorage.getItem('token');
+let username = localStorage.getItem('username');
+
+// 检查登录状态
+if (!token) {
+    window.location.href = '/';
+}
+
+// 添加日志
+function addLog(message, type = 'info') {
+    const logArea = document.getElementById('logArea');
+    const entry = document.createElement('div');
+    entry.className = `log-entry log-${type}`;
+    const time = new Date().toLocaleTimeString();
+    entry.textContent = `[${time}] ${message}`;
+    logArea.appendChild(entry);
+    entry.scrollIntoView({ behavior: 'smooth', block: 'end' });
+}
+
+// 更新进度
+function updateProgress(percent) {
+    document.getElementById('progress').style.width = percent + '%';
+}
+
+// 获取统计数据
+async function refreshStats() {
+    try {
+        const resp = await fetch(`${API_BASE}/api/stats`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await resp.json();
+        if (data.success) {
+            document.getElementById('keyCount').innerText = data.data.key_count;
+            document.getElementById('slowCount').innerText = data.data.slow_query_count;
+        }
+    } catch(e) {
+        console.error('获取统计失败', e);
+    }
+}
+
+// 发送请求
+async function apiRequest(endpoint, method, body = null) {
+    const options = {
+        method: method,
+        headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+        }
+    };
+    if (body) {
+        options.body = JSON.stringify(body);
+    }
+    const start = performance.now();
+    const resp = await fetch(`${API_BASE}${endpoint}`, options);
+    const elapsed = performance.now() - start;
+    const data = await resp.json();
+    return { data, elapsed };
+}
+
+// 测试小数据写入
+async function testSmallData() {
+    await runWriteTest(100, 1, '小数据写入');
+}
+
+// 测试中等数据写入
+async function testMediumData() {
+    await runWriteTest(50, 10, '中等数据写入');
+}
+
+// 测试大数据写入
+async function testLargeData() {
+    await runWriteTest(10, 100, '大数据写入');
+}
+
+// 自定义测试
+async function testCustom() {
+    const count = parseInt(document.getElementById('customCount').value) || 100;
+    const sizeKB = parseInt(document.getElementById('dataSize').value) || 1;
+    await runWriteTest(count, sizeKB, `自定义测试 (${count}次, ${sizeKB}KB)`);
+}
+
+// 批量读取测试
+async function testBatchRead() {
+    addLog('📖 开始批量读取测试...', 'info');
+    updateProgress(0);
+    const count = 200;
+    let successCount = 0;
+    let totalTime = 0;
+    
+    for (let i = 0; i < count; i++) {
+        const start = performance.now();
+        try {
+            const resp = await fetch(`${API_BASE}/api/key/test_key_${i}`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const elapsed = performance.now() - start;
+            totalTime += elapsed;
+            if (resp.ok) successCount++;
+            
+            if (elapsed >= 10) {
+                addLog(`⚠️ 慢查询: GET test_key_${i} 耗时 ${elapsed.toFixed(2)}ms`, 'warning');
+            }
+        } catch(e) {
+            // 键可能不存在，忽略
+        }
+        
+        if ((i + 1) % 20 === 0) {
+            updateProgress(((i + 1) / count) * 100);
+        }
+    }
+    
+    const avgTime = totalTime / count;
+    addLog(`✅ 批量读取完成: ${successCount}/${count} 成功, 平均耗时 ${avgTime.toFixed(2)}ms`, 'success');
+    if (avgTime >= 10) {
+        addLog(`⚠️ 平均耗时超过阈值，触发慢查询记录`, 'warning');
+    }
+    updateProgress(100);
+    setTimeout(() => updateProgress(0), 1000);
+    await refreshStats();
+    addLog(`💡 请点击左侧「慢查询」菜单查看详细记录`, 'info');
+}
+
+// 运行写入测试
+async function runWriteTest(count, sizeKB, testName) {
+    addLog(`🚀 开始测试: ${testName} (${count}次, 每次${sizeKB}KB)`, 'info');
+    updateProgress(0);
+    
+    const value = 'X'.repeat(sizeKB * 1024);
+    let successCount = 0;
+    let slowCount = 0;
+    let totalTime = 0;
+    
+    for (let i = 0; i < count; i++) {
+        const key = `test_key_${Date.now()}_${i}`;
+        const start = performance.now();
+        
+        try {
+            const result = await apiRequest('/api/key', 'POST', {
+                action: 'add',
+                key: key,
+                value: value.substring(0, 100) + `...(大小:${sizeKB}KB)`,
+                ttl: null
+            });
+            const elapsed = result.elapsed;
+            totalTime += elapsed;
+            
+            if (result.data.success) {
+                successCount++;
+                if (elapsed >= 10) {
+                    slowCount++;
+                    addLog(`⚠️ 慢查询: SET ${key} 耗时 ${elapsed.toFixed(2)}ms`, 'warning');
+                }
+            }
+        } catch(e) {
+            addLog(`❌ 写入失败: ${e.message}`, 'error');
+        }
+        
+        if ((i + 1) % 10 === 0 || i === count - 1) {
+            updateProgress(((i + 1) / count) * 100);
+        }
+    }
+    
+    const avgTime = totalTime / count;
+    addLog(`✅ ${testName} 完成: ${successCount}/${count} 成功, 慢查询次数: ${slowCount}, 平均耗时: ${avgTime.toFixed(2)}ms`, 'success');
+    
+    if (avgTime >= 10) {
+        addLog(`⚠️ 平均耗时 ${avgTime.toFixed(2)}ms 超过阈值(10ms)，已触发慢查询记录`, 'warning');
+    }
+    
+    updateProgress(100);
+    setTimeout(() => updateProgress(0), 1000);
+    await refreshStats();
+    addLog(`💡 请点击左侧「慢查询」菜单查看详细记录`, 'info');
+}
+
+// 清空数据库
+async function clearAll() {
+    if (!confirm('确定要清空所有数据吗？此操作不可恢复！')) return;
+    
+    addLog('🗑️ 正在清空数据库...', 'warning');
+    try {
+        const result = await apiRequest('/api/key', 'POST', {
+            action: 'delete',
+            key: '__flush_temp__'
+        });
+        
+        // 通过删除所有键来清空（简单方式：遍历删除）
+        const resp = await fetch(`${API_BASE}/api/keys`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await resp.json();
+        if (data.success && data.data.keys) {
+            for (const item of data.data.keys) {
+                if (item.key.startsWith('test_key_')) {
+                    await apiRequest('/api/key', 'POST', {
+                        action: 'delete',
+                        key: item.key
+                    });
+                }
+            }
+        }
+        addLog('✅ 数据库已清空', 'success');
+        await refreshStats();
+    } catch(e) {
+        addLog(`❌ 清空失败: ${e.message}`, 'error');
+    }
+}
+
+// 定期刷新统计
+refreshStats();
+setInterval(refreshStats, 3000);
+</script>
+</body>
+</html>

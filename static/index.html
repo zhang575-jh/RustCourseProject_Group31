@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KV 存储管理平台</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <div class="app">
+        <!-- 侧边栏 -->
+        <aside class="sidebar">
+            <div class="logo">
+                <h2>KV Manager</h2>
+            </div>
+            <nav class="nav">
+                <a href="#" class="nav-item active" data-page="dashboard">
+                    <span class="icon">📊</span> 仪表盘
+                </a>
+                <a href="#" class="nav-item" data-page="keys">
+                    <span class="icon">🔑</span> 键值管理
+                </a>
+                <a href="#" class="nav-item" data-page="triggers">
+                    <span class="icon">⚡</span> 触发器
+                </a>
+                <a href="#" class="nav-item" data-page="connections">
+                    <span class="icon">🔗</span> 连接管理
+                </a>
+                <a href="#" class="nav-item" data-page="slowlog">
+                    <span class="icon">🐌</span> 慢查询
+                </a>
+                <a href="#" class="nav-item" data-page="audit">
+                    <span class="icon">📝</span> 审计日志
+                </a>
+                 <a href="#" class="nav-item admin-only" data-page="users">
+                    <span class="icon">👥</span> 用户管理
+                </a>
+                <a href="#" class="nav-item" data-page="config">
+                    <span class="icon">⚙️</span> 系统配置
+                </a>
+            </nav>
+            <div class="user-info">
+                <span id="username-display">未登录</span>
+                <button id="logout-btn" class="btn btn-sm">退出</button>
+            </div>
+        </aside>
+
+        <!-- 主内容区 -->
+        <main class="main-content">
+            <!-- 登录页面 -->
+            <div id="login-page" class="page">
+                <div class="login-container">
+                    <h1>KV 存储管理平台</h1>
+                    <form id="login-form" class="login-form">
+                        <div class="form-group">
+                            <label for="username">用户名</label>
+                            <input type="text" id="username" required placeholder="请输入用户名">
+                        </div>
+                        <div class="form-group">
+                            <label for="password">密码</label>
+                            <input type="password" id="password" required placeholder="请输入密码">
+                        </div>
+                        <div id="login-error" class="error-message"></div>
+                        <button type="submit" class="btn btn-primary btn-block">登 录</button>
+                    </form>
+                    <div class="login-info">
+                        <p>默认账户：admin / admin123</p>
+                        <p>只读账户：viewer / viewer123</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 仪表盘页面 -->
+            <div id="dashboard-page" class="page hidden">
+                <div class="page-header">
+                    <h1>系统仪表盘</h1>
+                    <span class="page-description">实时监控系统运行状态</span>
+                </div>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon">🔑</div>
+                        <div class="stat-info">
+                            <div class="stat-label">键数量</div>
+                            <div class="stat-value" id="stat-keys">0</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon">🔗</div>
+                        <div class="stat-info">
+                            <div class="stat-label">连接数</div>
+                            <div class="stat-value" id="stat-connections">0</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon">📡</div>
+                        <div class="stat-info">
+                            <div class="stat-label">频道数</div>
+                            <div class="stat-value" id="stat-channels">0</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon">💾</div>
+                        <div class="stat-info">
+                            <div class="stat-label">内存占用</div>
+                            <div class="stat-value" id="stat-memory">0 MB</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="dashboard-grid">
+                    <div class="dashboard-card">
+                        <h3>系统信息</h3>
+                        <div class="info-list">
+                            <div class="info-item">
+                                <span class="info-label">当前角色</span>
+                                <span class="info-value" id="info-role">-</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="dashboard-card">
+                        <h3>快速操作</h3>
+                        <div class="quick-actions">
+                            <button class="btn btn-primary" onclick="navigateTo('keys')">管理键值</button>
+                            <button class="btn" onclick="navigateTo('connections')">查看连接</button>
+                            <button class="btn" onclick="navigateTo('config')">系统配置</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 键值管理页面 -->
+            <div id="keys-page" class="page hidden">
+                <div class="page-header">
+                    <h1>键值管理</h1>
+                    <span class="page-description">管理所有存储的键值对</span>
+                </div>
+                <div class="toolbar">
+                    <div class="search-box">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" id="key-search" placeholder="搜索键名..." oninput="searchKeys()">
+                    </div>
+                    <button id="refresh-keys" class="btn" onclick="refreshKeys()">🔄 刷新</button>
+                    <button id="add-key-btn" class="btn btn-primary" onclick="editKey('', '')">➕ 添加键</button>
+                </div>
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>键名</th>
+                                <th>值</th>
+                                <th>TTL</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="keys-tbody">
+                            <tr>
+                                <td colspan="4" style="text-align:center;padding:40px;color:#94a3b8;">加载中...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="pagination">
+                    <span id="keys-total">共 0 条记录</span>
+                </div>
+            </div>
+
+            <!-- 触发器页面 -->
+            <div id="triggers-page" class="page hidden">
+                <div class="page-header">
+                    <h1>触发器管理</h1>
+                    <span class="page-description">事件驱动的 Rhai 脚本自动化</span>
+                </div>
+                <div class="toolbar">
+                    <button id="refresh-triggers" class="btn" onclick="loadTriggers()">🔄 刷新</button>
+                    <button id="add-trigger-btn" class="btn btn-primary" onclick="showAddTriggerModal()" style="display:none;">➕ 添加触发器</button>
+                </div>
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>名称</th>
+                                <th>事件类型</th>
+                                <th>键模式</th>
+                                <th>状态</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="triggers-tbody">
+                            <tr>
+                                <td colspan="5" style="text-align:center;padding:40px;color:#94a3b8;">加载中...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="page-header" style="margin-top:32px;">
+                    <h2>执行日志</h2>
+                    <span class="page-description">最近 100 条触发器脚本执行记录</span>
+                </div>
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>时间</th>
+                                <th>触发器</th>
+                                <th>事件</th>
+                                <th>键</th>
+                                <th>结果</th>
+                                <th>输出</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trigger-logs-tbody">
+                            <tr>
+                                <td colspan="6" style="text-align:center;padding:24px;color:#94a3b8;">暂无执行记录</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 连接管理页面 -->
+            <div id="connections-page" class="page hidden">
+                <div class="page-header">
+                    <h1>连接管理</h1>
+                    <span class="page-description">查看当前所有活跃连接</span>
+                </div>
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>连接 ID</th>
+                                <th>地址</th>
+                                <th>连接时长</th>
+                                <th>命令数</th>
+                                <th>最后命令</th>
+                            </tr>
+                        </thead>
+                        <tbody id="connections-tbody">
+                            <tr>
+                                <td colspan="5" style="text-align:center;padding:40px;color:#94a3b8;">加载中...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 慢查询页面 -->
+            <div id="slowlog-page" class="page hidden">
+                <div class="page-header">
+                    <h1>慢查询日志</h1>
+                    <span class="page-description">记录执行时间超过阈值的命令</span>
+                </div>
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>时间</th>
+                                <th>命令</th>
+                                <th>耗时(ms)</th>
+                                <th>客户端</th>
+                            </tr>
+                        </thead>
+                        <tbody id="slowlog-tbody">
+                            <tr>
+                                <td colspan="4" style="text-align:center;padding:40px;color:#94a3b8;">暂无慢查询记录</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 审计日志页面 -->
+            <div id="audit-page" class="page hidden">
+                <div class="page-header">
+                    <h1>审计日志</h1>
+                    <span class="page-description">记录所有用户操作</span>
+                </div>
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>时间</th>
+                                <th>用户</th>
+                                <th>操作</th>
+                                <th>详情</th>
+                                <th>IP</th>
+                            </tr>
+                        </thead>
+                        <tbody id="audit-tbody">
+                            <tr>
+                                <td colspan="5" style="text-align:center;padding:40px;color:#94a3b8;">暂无审计日志</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ========== 系统配置页面（可动态修改） ========== -->
+            <div id="config-page" class="page hidden">
+                <div class="page-header">
+                    <h1>系统配置</h1>
+                    <span class="page-description">查看和修改系统运行参数（仅管理员）</span>
+                </div>
+                
+                <!-- 只读配置 -->
+                <div class="config-grid">
+                    <div class="config-item">
+                        <label>TCP 端口</label>
+                        <span id="config-tcp-port">6379</span>
+                    </div>
+                    <div class="config-item">
+                        <label>Web 端口</label>
+                        <span id="config-web-port">8080</span>
+                    </div>
+                    <div class="config-item">
+                        <label>空闲超时(秒)</label>
+                        <span id="config-idle-timeout">300</span>
+                    </div>
+                    <div class="config-item">
+                        <label>最大帧大小(MB)</label>
+                        <span id="config-max-frame">1</span>
+                    </div>
+                </div>
+                
+                <!-- 可编辑配置（管理员可见） -->
+                <div class="card" id="config-editor" style="display:none;">
+                    <h3>⚙️ 动态配置（修改后立即生效）</h3>
+                    <div class="config-grid" style="grid-template-columns: 1fr 1fr;">
+                        <div class="config-item">
+                            <label>最大连接数</label>
+                            <input type="number" id="config-max-connections-input" value="1000" min="1" max="10000">
+                        </div>
+                        <div class="config-item">
+                            <label>慢查询阈值 (ms)</label>
+                            <input type="number" id="config-slow-threshold-input" value="2" min="1" max="10000">
+                            <span style="font-size:12px;color:#94a3b8;">当前值: <span id="config-slow-threshold">2</span> ms</span>
+                        </div>
+                        <div class="config-item">
+                            <label>限流开关</label>
+                            <label style="display:flex;align-items:center;gap:8px;font-weight:normal;">
+                                <input type="checkbox" id="config-rate-limit-enabled" checked>
+                                启用限流
+                            </label>
+                        </div>
+                        <div class="config-item">
+                            <label>限流容量</label>
+                            <input type="number" id="config-rate-limit-capacity" value="200" min="1">
+                        </div>
+                        <div class="config-item">
+                            <label>限流补充速率</label>
+                            <input type="number" id="config-rate-limit-refill" value="100" min="1">
+                        </div>
+                        <div class="config-item">
+                            <label>日志级别</label>
+                            <select id="config-log-level">
+                                <option value="error">error</option>
+                                <option value="warn">warn</option>
+                                <option value="info" selected>info</option>
+                                <option value="debug">debug</option>
+                                <option value="trace">trace</option>
+                            </select>
+                        </div>
+                        <div class="config-item">
+                            <label>触发器超时(秒)</label>
+                            <input type="number" id="config-trigger-timeout" value="5" min="1" max="60">
+                            <span style="font-size:12px;color:#94a3b8;">脚本执行超过此时间将被强制中断</span>
+                        </div>
+                    </div>
+                    <div style="margin-top:16px;display:flex;gap:12px;">
+                        <button class="btn btn-primary" id="save-config-btn">💾 保存配置</button>
+                        <button class="btn" onclick="loadConfig()">🔄 刷新</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 用户管理页面 -->
+            <div id="users-page" class="page hidden">
+                <div class="page-header">
+                    <h1>用户管理</h1>
+                    <span class="page-description">管理系统用户账号和权限</span>
+                </div>
+                <div class="stat-card" style="flex-direction:column;align-items:flex-start;gap:12px;margin-bottom:20px;">
+                    <h3 style="margin:0;font-size:16px;">创建新用户</h3>
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+                        <div class="form-group" style="margin:0;">
+                            <label>用户名</label>
+                            <input type="text" id="new-username" placeholder="用户名" style="width:120px;">
+                        </div>
+                        <div class="form-group" style="margin:0;">
+                            <label>密码</label>
+                            <input type="password" id="new-password" placeholder="密码" style="width:120px;">
+                        </div>
+                        <div class="form-group" style="margin:0;">
+                            <label>角色</label>
+                            <select id="new-role" style="width:110px;">
+                                <option value="user">user</option>
+                                <option value="readonly">readonly</option>
+                                <option value="admin">admin</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-primary" onclick="createUser()">创建用户</button>
+                    </div>
+                    <div id="create-user-result" style="font-size:13px;"></div>
+                </div>
+                <div class="table-container">
+                    <table class="data-table">
+                        <thead>
+                            <tr><th>用户名</th><th>角色</th><th>创建时间</th><th>操作</th></tr>
+                        </thead>
+                        <tbody id="users-tbody">
+                            <tr><td colspan="4" style="text-align:center;padding:40px;color:#94a3b8;">加载中...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="pagination"><span id="users-total">共 0 条记录</span></div>
+            </div>
+
+            <!-- 触发器创建模态框 -->
+            <div id="trigger-editor-modal" class="modal hidden">
+                <div class="modal-content" style="max-width:560px;">
+                    <div class="modal-header">
+                        <h3>添加触发器</h3>
+                        <button class="modal-close" onclick="closeAddTriggerModal()">✕</button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label>触发器名称</label>
+                            <input type="text" id="trigger-name" placeholder="例：库存低位告警">
+                        </div>
+                        <div class="form-group">
+                            <label>事件类型</label>
+                            <select id="trigger-event-type">
+                                <option value="on_set">on_set（键被写入/修改）</option>
+                                <option value="on_delete">on_delete（键被删除）</option>
+                                <option value="on_expire">on_expire（键设置过期）</option>
+                                <option value="on_connect">on_connect（客户端连接）</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>键模式（glob）</label>
+                            <input type="text" id="trigger-key-pattern" placeholder="例：stock:* 或 * 表示全部">
+                        </div>
+                        <div class="form-group">
+                            <label>Rhai 脚本</label>
+                            <textarea id="trigger-script" rows="8" placeholder='// 可用变量: key, value, event_type&#10;// 可用函数: log(msg), print(msg)&#10;&#10;// 示例：库存低于 10 时告警&#10;if key.starts_with("stock:") {&#10;    let qty = value.parse_int();&#10;    if qty < 10 {&#10;        log("低库存警告: " + key + " = " + value);&#10;    }&#10;}'></textarea>
+                            <span class="form-hint">脚本中 log()/print() 的输出将记录到执行日志</span>
+                        </div>
+                    </div>
+                    <div class="modal-actions">
+                        <button class="btn" onclick="closeAddTriggerModal()">取消</button>
+                        <button class="btn btn-primary" onclick="saveTrigger()">保存</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 键值编辑器模态框 -->
+            <div id="key-editor-modal" class="modal hidden">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h3 id="key-editor-title">添加键值对</h3>
+                        <button class="modal-close" onclick="closeKeyEditor()">✕</button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="form-group">
+                            <label>键名</label>
+                            <input type="text" id="edit-key" placeholder="输入键名">
+                        </div>
+                        <div class="form-group">
+                            <label>值</label>
+                            <textarea id="edit-value" rows="4" placeholder="输入值"></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label>TTL（秒）</label>
+                            <input type="number" id="edit-ttl" value="0" min="0">
+                            <span class="form-hint">0 表示永久有效</span>
+                        </div>
+                    </div>
+                    <div class="modal-actions">
+                        <button class="btn" onclick="closeKeyEditor()">取消</button>
+                        <button class="btn btn-primary" onclick="saveKey()">保存</button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="/app.js"></script>
+</body>
+</html>

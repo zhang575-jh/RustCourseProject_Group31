@@ -1,0 +1,50 @@
+[package]
+name = "kv-store"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# 异步运行时
+tokio = { version = "1", features = ["full"] }
+
+# Web 框架
+axum = "0.7"
+tower = "0.5"
+tower-http = { version = "0.5", features = ["cors", "fs"] }
+
+# 序列化
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# JWT 认证
+jsonwebtoken = "9"
+argon2 = "0.5"
+
+# 并发数据结构
+dashmap = "5"
+parking_lot = "0.12"
+
+# 日志（需要 env-filter feature）
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# UUID
+uuid = { version = "1", features = ["v4"] }
+
+# 字节处理
+bytes = "1"
+
+# 十六进制编码
+hex = "0.4"
+
+# 随机数
+rand = "0.8"
+
+# 错误处理
+thiserror = "1"
+
+# 时间处理
+chrono = "0.4"
+
+# 嵌入式脚本引擎（触发器）
+rhai = { version = "1", features = ["sync"] }
